@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Подключиться — Эмодзи-квиз</title><link rel="stylesheet" href="style.css"></head>
+<body><main class="phone">
+  <div class="top"><span>🐾 ЭМОДЗИ-КВИЗ</span><span>ТЕЛЕФОН</span></div>
+  <section id="join" class="panel"><h1>Подключиться к игре</h1><input id="name" maxlength="18" placeholder="Твой ник"><input id="room" inputmode="numeric" maxlength="6" placeholder="Код комнаты"><button id="joinBtn">ПРИСОЕДИНИТЬСЯ</button><p id="joinError" class="error"></p></section>
+  <section id="waiting" class="panel hidden"><h1>Ты в игре! 🎉</h1><p class="muted">Жди, пока ведущий начнёт игру на телевизоре.</p><div class="bigpaw">🐾</div><p id="waitingStatus"></p></section>
+  <section id="answerPanel" class="panel hidden"><p id="phoneProgress" class="muted">Вопрос 1 / 20</p><h1>Какое это животное?</h1><div id="phoneClue" class="clue small"></div><input id="answer" placeholder="Напиши ответ"><button id="send">ОТПРАВИТЬ ОТВЕТ</button><p id="result"></p><p id="score" class="muted"></p></section>
+  <section id="done" class="panel hidden"><h1>Игра завершена!</h1><p id="doneScore"></p></section>
+</main><script src="/socket.io/socket.io.js"></script><script src="phone.js"></script></body></html>

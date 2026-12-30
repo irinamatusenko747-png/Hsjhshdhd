@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Эмодзи-квиз — ТВ</title><link rel="stylesheet" href="style.css"></head>
+<body><main class="tv">
+  <div class="top"><span>🐾 ЭМОДЗИ-КВИЗ</span><span>20 ВОПРОСОВ</span></div>
+  <section id="lobby" class="panel">
+    <h1>Угадай животное!</h1><p class="muted">Создай комнату и подключи игроков с телефонов.</p>
+    <button id="create">СОЗДАТЬ ИГРУ</button>
+    <div id="codebox" class="hidden"><p class="muted">Код для подключения</p><div id="code" class="code">------</div><p class="muted">Откройте этот же адрес на телефонах и введите код.</p></div>
+    <div class="players"><h2>Игроки <span id="count">0</span></h2><ol id="players"></ol></div>
+    <button id="start" class="secondary hidden">НАЧАТЬ ИГРУ</button>
+  </section>
+  <section id="game" class="panel hidden">
+    <div class="question-head"><span id="progress">Вопрос 1 / 20</span><span>+100 за ответ</span></div>
+    <div id="clue" class="clue"></div>
+    <p class="muted">Отвечайте с телефона. Первый правильный ответ тоже получает 100 очков.</p>
+    <div class="players"><h2>Таблица очков</h2><ol id="scores"></ol></div>
+    <button id="next">СЛЕДУЮЩИЙ ВОПРОС</button>
+  </section>
+  <section id="finish" class="panel hidden"><h1>🏆 Игра окончена!</h1><ol id="final"></ol><button onclick="location.reload()">НОВАЯ ИГРА</button></section>
+</main><script src="/socket.io/socket.io.js"></script><script src="tv.js"></script></body></html>
