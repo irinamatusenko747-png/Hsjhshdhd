@@ -1,120 +1,220 @@
+
 const express = require("express");
 const http = require("http");
 const { Server } = require("socket.io");
 const crypto = require("crypto");
+const path = require("path");
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
-app.use(express.static("public"));
+
+app.get("/", (req, res) => {
+  res.sendFile(path.join(__dirname, "index.html"));
+});
+
+app.get("/phone", (req, res) => {
+  res.sendFile(path.join(__dirname, "phone.html"));
+});
+
+app.use(express.static(__dirname));
 
 const questions = [
-  { clue: "☀️⁴ + БА + 🐗³", answer: "собака" },
-  { clue: "🐟¹ + КА", answer: "рыбка" },
-  { clue: "🐭¹ + КА", answer: "мышка" },
-  { clue: "🦊¹ + А", answer: "лиса" },
-  { clue: "🐱 + ЁНОК", answer: "котёнок" },
-  { clue: "🐻 + ОНОК", answer: "медвежонок" },
-  { clue: "🐰¹ + ЧИК", answer: "зайчик" },
-  { clue: "🐷¹ + ОРОСЁНОК", answer: "поросёнок" },
-  { clue: "🐑² + ЦА", answer: "овца" },
-  { clue: "🐐² + ЁЛ", answer: "козёл" },
-  { clue: "🐝¹ + ЛА", answer: "пчела" },
-  { clue: "🦆¹ + КА", answer: "утка" },
-  { clue: "🐘² + ОН", answer: "слон" },
-  { clue: "🦒² + АФ", answer: "жираф" },
-  { clue: "🐧³ + ВИН", answer: "пингвин" },
-  { clue: "🦁² + ЕВ", answer: "лев" },
-  { clue: "🐊⁴ + КОДИЛ", answer: "крокодил" },
-  { clue: "🐴² + АДЬ", answer: "лошадь" },
-  { clue: "🐺² + ЛК", answer: "волк" },
-  { clue: "🐔¹ + ИЦА", answer: "курица" }
+  { clue: "☀️^^^^ 🎀^^ 🐗^^^", answer: "собака" },
+  { clue: "🍋^^^ 🥗^^^", answer: "лиса" },
+  { clue: "🥥^^^ 🏰^^^", answer: "коза" },
+  { clue: "🌊^^ 🔑^^^", answer: "волк" },
+  { clue: "🥥^^^ 🎂^^^", answer: "кот" },
+  { clue: "🐟^ 🐗^^^", answer: "рыбка" },
+  { clue: "🧼^^ 🧣^^^ 🐗^^^", answer: "мышка" },
+  { clue: "🐗^^^ 🎀^^ 👃^^", answer: "кабан" },
+  { clue: "🎀^^ 🚀^^^^ 👃^^", answer: "баран" },
+  { clue: "☀️^^^^ 🏺^^", answer: "сова" }
 ];
 
-const rooms = new Map();
-const norm = s => String(s || "").toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^а-яa-z0-9]/g, "");
+const rooms = {};
 
-function publicRoom(room) {
-  return {
-    code: room.code,
-    players: [...room.players.values()].map(p => ({ name: p.name, score: p.score })),
-    state: room.state,
-    index: room.index,
-    total: questions.length,
-    clue: room.state === "playing" ? questions[room.index].clue : "",
-    leaderboard: [...room.players.values()].map(p => ({name:p.name, score:p.score})).sort((a,b)=>b.score-a.score)
-  };
+function makeCode() {
+  return crypto.randomBytes(3).toString("hex").toUpperCase();
 }
-function broadcast(room) { io.to(room.code).emit("room:update", publicRoom(room)); }
 
-io.on("connection", socket => {
-  socket.on("host:create", () => {
-    let code;
-    do { code = String(crypto.randomInt(100000, 999999)); } while (rooms.has(code));
-    const room = { code, host: socket.id, players: new Map(), state: "lobby", index: 0, answered: new Set() };
-    rooms.set(code, room);
-    socket.join(code);
-    socket.emit("host:created", {code});
-    broadcast(room);
-  });
+io.on("connection", (socket) => {
+  socket.on("createRoom", () => {
+    let code = makeCode();
 
-  socket.on("host:start", ({code}) => {
-    const room = rooms.get(String(code));
-    if (!room || room.host !== socket.id || room.state !== "lobby") return;
-    room.state = "playing"; room.index = 0; room.answered.clear();
-    broadcast(room);
-  });
-
-  socket.on("host:next", ({code}) => {
-    const room = rooms.get(String(code));
-    if (!room || room.host !== socket.id || room.state !== "playing") return;
-    if (room.index < questions.length - 1) {
-      room.index++; room.answered.clear(); broadcast(room);
-    } else {
-      room.state = "finished"; broadcast(room);
+    while (rooms[code]) {
+      code = makeCode();
     }
+
+    rooms[code] = {
+      host: socket.id,
+      players: {},
+      questionIndex: -1,
+      started: false,
+      finished: false
+    };
+
+    socket.join(code);
+    socket.emit("roomCreated", code);
   });
 
-  socket.on("player:join", ({code, name}) => {
-    code = String(code || "").trim();
-    name = String(name || "").trim().slice(0, 18);
-    const room = rooms.get(code);
-    if (!room || !name || room.state === "finished") {
-      socket.emit("join:error", "Комната не найдена или игра уже закончилась.");
+  socket.on("joinRoom", ({ code, name }) => {
+    code = String(code || "").trim().toUpperCase();
+    name = String(name || "").trim().slice(0, 20);
+
+    const room = rooms[code];
+
+    if (!room) {
+      socket.emit("joinError", "Комната не найдена");
       return;
     }
-    room.players.set(socket.id, {name, score: 0});
+
+    if (room.started) {
+      socket.emit("joinError", "Игра уже началась");
+      return;
+    }
+
+    if (!name) {
+      socket.emit("joinError", "Введи имя");
+      return;
+    }
+
+    room.players[socket.id] = {
+      name,
+      score: 0
+    };
+
     socket.join(code);
-    socket.data.room = code;
-    socket.emit("join:success", {code, name});
-    broadcast(room);
+
+    socket.emit("joinedRoom", {
+      code,
+      name
+    });
+
+    io.to(code).emit("playersUpdate", getPlayers(room));
   });
 
-  socket.on("player:answer", ({answer}) => {
-    const room = rooms.get(socket.data.room);
-    if (!room || room.state !== "playing" || room.answered.has(socket.id)) return;
-    const player = room.players.get(socket.id);
-    if (!player) return;
-    room.answered.add(socket.id);
-    if (norm(answer) === norm(questions[room.index].answer)) {
-      player.score += 100;
-      socket.emit("answer:result", {correct:true, message:"Верно! +100 очков"});
-    } else {
-      socket.emit("answer:result", {correct:false, message:"Не совсем! Попробуй в следующем вопросе."});
+  socket.on("startGame", (code) => {
+    const room = rooms[code];
+
+    if (!room || room.host !== socket.id || room.started) {
+      return;
     }
-    broadcast(room);
+
+    room.started = true;
+    room.questionIndex = 0;
+
+    sendQuestion(code, room);
+  });
+
+  socket.on("submitAnswer", ({ code, answer }) => {
+    const room = rooms[code];
+
+    if (!room || !room.started || room.finished) {
+      return;
+    }
+
+    const player = room.players[socket.id];
+
+    if (!player) {
+      return;
+    }
+
+    const question = questions[room.questionIndex];
+
+    if (!question || player.answered === room.questionIndex) {
+      return;
+    }
+
+    const normalized = String(answer || "")
+      .trim()
+      .toLowerCase()
+      .replace(/ё/g, "е");
+
+    const correct = question.answer
+      .toLowerCase()
+      .replace(/ё/g, "е");
+
+    if (normalized === correct) {
+      player.score += 100;
+      player.answered = room.questionIndex;
+
+      socket.emit("answerResult", {
+        correct: true,
+        message: "Правильно! +100 очков"
+      });
+
+      io.to(code).emit("playersUpdate", getPlayers(room));
+    } else {
+      socket.emit("answerResult", {
+        correct: false,
+        message: "Неправильно, попробуй ещё"
+      });
+    }
+  });
+
+  socket.on("nextQuestion", (code) => {
+    const room = rooms[code];
+
+    if (!room || room.host !== socket.id || !room.started) {
+      return;
+    }
+
+    room.questionIndex++;
+
+    if (room.questionIndex >= questions.length) {
+      room.finished = true;
+
+      io.to(code).emit("gameFinished", getPlayers(room));
+      return;
+    }
+
+    sendQuestion(code, room);
   });
 
   socket.on("disconnect", () => {
-    for (const room of rooms.values()) {
-      if (room.players.delete(socket.id)) broadcast(room);
+    for (const code of Object.keys(rooms)) {
+      const room = rooms[code];
+
       if (room.host === socket.id) {
-        io.to(room.code).emit("room:closed");
-        rooms.delete(room.code);
+        io.to(code).emit("roomClosed");
+        delete rooms[code];
+        continue;
+      }
+
+      if (room.players[socket.id]) {
+        delete room.players[socket.id];
+        io.to(code).emit("playersUpdate", getPlayers(room));
       }
     }
   });
 });
 
+function getPlayers(room) {
+  return Object.values(room.players)
+    .map(player => ({
+      name: player.name,
+      score: player.score
+    }))
+    .sort((a, b) => b.score - a.score);
+}
+
+function sendQuestion(code, room) {
+  const question = questions[room.questionIndex];
+
+  for (const player of Object.values(room.players)) {
+    player.answered = -1;
+  }
+
+  io.to(code).emit("newQuestion", {
+    number: room.questionIndex + 1,
+    total: questions.length,
+    clue: question.clue
+  });
+}
+
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => console.log(`Quiz server running on port ${PORT}`));
+
+server.listen(PORT, () => {
+  console.log("Server started on port " + PORT);
+});
